@@ -25,6 +25,10 @@ enum class SortOrder : uint8_t {
   TitleDesc,
   AuthorAsc,
   AuthorDesc,
+  // Grouped by series name, books within a series by their series number.
+  // Books in no series follow every series.
+  SeriesAsc,
+  SeriesDesc,
 };
 
 // One book to locate in the index: the complete-path hash (clixPathHash) is
@@ -85,6 +89,11 @@ class LibraryIndexFile {
   // Cleaned author spelling before the library-wide spelling vote. Empty is a
   // valid value, so success is independent of `out.empty()`.
   bool readSourceAuthor(const ClixRecord& record, std::string& out);
+  // Series name (Calibre's calibre:series, or an EPUB 3 series collection).
+  // Empty is a valid value: the book belongs to no series.
+  bool readSeries(const ClixRecord& record, std::string& out);
+  // Position within the series. False when the book has no number.
+  bool readSeriesIndex(const ClixRecord& record, float& out);
 
   // Absolute path of the book, rebuilt from its folder record.
   bool readPath(const ClixRecord& record, std::string& out);

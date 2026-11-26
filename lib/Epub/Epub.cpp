@@ -693,6 +693,50 @@ bool Epub::loadMetadata(std::string& title, std::string& author) {
   return true;
 }
 
+bool Epub::loadLibraryMetadata(std::string& title, std::string& author, std::string& series,
+                               std::optional<float>& seriesIndex) {
+  title.clear();
+  author.clear();
+  series.clear();
+  seriesIndex.reset();
+
+  if (Txt::isTxtOrMd(filepath)) {
+    title = utf8ComposeNfc(FsHelpers::getFileNameWithoutExtension(filepath));
+    return true;
+  }
+
+  ZipFile zip(filepath);
+  if (!zip.open()) {
+    LOG_DBG("EBP", "Could not open ePub for library metadata: %s", filepath.c_str());
+    return false;
+  }
+
+  std::string contentOpfFilePath;
+  size_t contentOpfSize = 0;
+  if (!findContentOpfFile(&contentOpfFilePath, &zip) ||
+      !zip.getInflatedFileSize(contentOpfFilePath.c_str(), &contentOpfSize)) {
+    zip.close();
+    return false;
+  }
+
+  const std::string basePath = contentOpfFilePath.substr(0, contentOpfFilePath.find_last_of('/') + 1);
+  ContentOpfParser parser(cachePath, basePath, contentOpfSize, nullptr, true);
+  if (!parser.setup()) {
+    zip.close();
+    return false;
+  }
+
+  const bool read = zip.readFileToStream(contentOpfFilePath.c_str(), parser, 1024, true);
+  zip.close();
+  if (!read) return false;
+
+  title = utf8ComposeNfc(parser.title);
+  author = utf8ComposeNfc(parser.author);
+  series = utf8ComposeNfc(parser.series);
+  seriesIndex = parser.seriesIndex;
+  return true;
+}
+
 bool Epub::loadSyncMetadata(SyncMetadata& metadata) {
   metadata = {};
 

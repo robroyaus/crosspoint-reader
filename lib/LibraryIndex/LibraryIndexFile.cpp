@@ -5,6 +5,7 @@
 #include <Memory.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "LibraryText.h"
@@ -85,6 +86,12 @@ uint16_t LibraryIndexFile::ordinalForRow(const SortOrder order, const uint16_t r
       uint16_t ordinal = NONE;
       return readAt(arrivalOrderOffset(head, k), &ordinal, sizeof(ordinal)) && ordinal < head.bookCount ? ordinal
                                                                                                         : NONE;
+    }
+    case SortOrder::SeriesAsc:
+    case SortOrder::SeriesDesc: {
+      const uint16_t k = order == SortOrder::SeriesAsc ? row : static_cast<uint16_t>(head.bookCount - 1 - row);
+      uint16_t ordinal = NONE;
+      return readAt(seriesOrderOffset(head, k), &ordinal, sizeof(ordinal)) && ordinal < head.bookCount ? ordinal : NONE;
     }
   }
   return NONE;
@@ -229,6 +236,16 @@ bool LibraryIndexFile::readTitle(const ClixRecord& record, std::string& out) {
 
 bool LibraryIndexFile::readSourceAuthor(const ClixRecord& record, std::string& out) {
   return readBlobField(record, 2, out);
+}
+
+bool LibraryIndexFile::readSeries(const ClixRecord& record, std::string& out) { return readBlobField(record, 3, out); }
+
+bool LibraryIndexFile::readSeriesIndex(const ClixRecord& record, float& out) {
+  out = 0.0f;
+  std::string raw;
+  if (!readBlobField(record, 4, raw) || raw.size() != sizeof(float)) return false;
+  memcpy(&out, raw.data(), sizeof(float));
+  return std::isfinite(out);
 }
 
 bool LibraryIndexFile::readPath(const ClixRecord& record, std::string& out) {

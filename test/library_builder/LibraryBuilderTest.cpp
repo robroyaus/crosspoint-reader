@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -640,6 +642,76 @@ TEST_F(LibraryBuilderTest, LibrariesPastOldGateAndAtFormatCeilingKeepAllOrders) 
           << count << ':' << row;
       EXPECT_EQ(pathAt(index, SortOrder::AuthorAsc, row), "/book" + numbered("", authorOrder[row]) + ".epub")
           << count << ':' << row;
+    }
+  }
+}
+
+TEST_F(LibraryBuilderTest, SeriesOrderGroupsBySeriesThenNumber) {
+  fake::reset();
+  bookMetadata.clear();
+  struct Book {
+    const char* path;
+    const char* title;
+    const char* series;
+    std::optional<float> number;
+  };
+  const Book books[] = {
+      {"/h3.epub", "03 Hornblower and the Hotspur", "Hornblower", 3.0f},
+      {"/h1.epub", "01 Mr Midshipman Hornblower", "Hornblower", 1.0f},
+      {"/h10.epub", "10 Lord Hornblower", "Hornblower", 10.0f},
+      {"/a2.epub", "Post Captain", "Aubrey-Maturin", 2.0f},
+      {"/a1.epub", "Master and Commander", "Aubrey-Maturin", 1.0f},
+      {"/a15.epub", "Interlude", "Aubrey-Maturin", 1.5f},
+      // Two series that agree on their first twelve folded bytes must not
+      // interleave.
+      {"/s2.epub", "Second B", "The Long Series Bravo", 1.0f},
+      {"/s1.epub", "First A", "The Long Series Alpha", 2.0f},
+      {"/n.epub", "Alone", "", std::nullopt},
+      {"/u.epub", "Unnumbered", "Hornblower", std::nullopt},
+  };
+  for (const auto& book : books) {
+    fake::add(book.path);
+    auto& metadata = bookMetadata[book.path];
+    metadata.title = book.title;
+    metadata.series = book.series;
+    metadata.seriesIndex = book.number;
+  }
+  ASSERT_TRUE(buildLibraryIndex("/", stats, true));
+  EXPECT_FALSE(stats.ranksDegraded);
+
+  LibraryIndexFile index;
+  ASSERT_TRUE(index.open(INDEX));
+  const char* expected[] = {"/a1.epub",  "/a15.epub", "/a2.epub", "/h1.epub", "/h3.epub",
+                            "/h10.epub", "/u.epub",   "/s1.epub", "/s2.epub", "/n.epub"};
+  ASSERT_EQ(index.bookCount(), std::size(expected));
+  for (uint16_t row = 0; row < std::size(expected); row++) {
+    EXPECT_EQ(pathAt(index, SortOrder::SeriesAsc, row), expected[row]) << row;
+    EXPECT_EQ(pathAt(index, SortOrder::SeriesDesc, row), expected[std::size(expected) - 1 - row]) << row;
+  }
+
+  // The name and number round-trip, and survive a rebuild that reuses metadata.
+  for (int pass = 0; pass < 2; pass++) {
+    LibraryIndexFile reread;
+    ASSERT_TRUE(reread.open(INDEX));
+    ClixRecord record{};
+    ASSERT_TRUE(reread.readRecord(reread.ordinalForRow(SortOrder::SeriesAsc, 1), record));
+    std::string series;
+    float number = 0.0f;
+    ASSERT_TRUE(reread.readSeries(record, series));
+    EXPECT_EQ(series, "Aubrey-Maturin");
+    ASSERT_TRUE(reread.readSeriesIndex(record, number));
+    EXPECT_FLOAT_EQ(number, 1.5f);
+    ASSERT_TRUE(reread.readRecord(reread.ordinalForRow(SortOrder::SeriesAsc, 9), record));
+    ASSERT_TRUE(reread.readSeries(record, series));
+    EXPECT_TRUE(series.empty());
+    EXPECT_FALSE(reread.readSeriesIndex(record, number));
+    reread.close();
+    if (pass == 0) {
+      fake::files["/n.epub"]->time++;
+      fake::parses = 0;
+      ASSERT_TRUE(buildLibraryIndex("/", stats, true));
+      EXPECT_EQ(fake::parses, 1u);
+      EXPECT_EQ(stats.metadataReused, 9);
     }
   }
 }

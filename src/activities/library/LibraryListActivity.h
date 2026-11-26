@@ -12,7 +12,7 @@
 #include "components/OptionPopup.h"
 
 // One Library screen: every indexed book on the card shown by recency, title,
-// or author. The Recent shelf orders by file modification time (when a book
+// author, or series. The Recent shelf orders by file modification time (when a book
 // landed on the card) and pins the recently OPENED books from RecentBooksStore
 // on top, so active reads and fresh arrivals share one list.
 //
@@ -43,7 +43,9 @@ class LibraryListActivity final : public UiTabListActivity {
   void activateIndex(int index) override;
   void onRowLongPress(int index) override;
 #if FREEINK_CAP_TOUCH
-  bool canSwipeDelete(int index) const override { return !groupsCollapsed && index >= 0 && index < listCount(); }
+  bool canSwipeDelete(int index) const override {
+    return !groupsCollapsed && index >= 0 && index < listCount() && bookEntryAt(index) >= 0;
+  }
   void swipeDelete(int index) override;
 #endif
   int tabCount() const override;
@@ -90,6 +92,15 @@ class LibraryListActivity final : public UiTabListActivity {
   void promptDeleteBook(int entry);
   void promptDeleteBookByPath(const std::string& path, const std::string& title);
   bool collapseGroups(int bookEntry);
+  // Author/Series list of names that open in place to show their books.
+  bool wantsAccordion() const;
+  void enterAccordionIfWanted();
+  void toggleAccordionGroup(int group);
+  int openGroupLength() const;
+  // Group index of a heading row on screen, or -1 for a book row.
+  int accordionHeaderAt(int display) const;
+  // Book entry (sort-order space) behind a row on screen, or -1 for a heading.
+  int bookEntryAt(int display) const;
   void expandGroup(int groupEntry);
   void restoreExpandedList();
   void selectTab(int index, bool toggleIfActive);
@@ -111,6 +122,8 @@ class LibraryListActivity final : public UiTabListActivity {
   // (the display title may come from metadata and carry no extension).
   bool rowTextFor(int entry, std::string& title, std::string& author, std::string* fileName = nullptr);
   uint32_t titleInitialFor(int entry);
+  // Series name (empty for none) and number of one entry, for the Series tab.
+  void rowSeriesFor(int entry, std::string& series, float& number, bool& numbered);
   bool buildGroupStarts();
   int groupForBook(int bookEntry) const;
   bool groupable() const;
@@ -121,6 +134,7 @@ class LibraryListActivity final : public UiTabListActivity {
   void buildRows(UiScreen& screen);
   static void formatInitialHeading(uint32_t initial, std::string& out);
   void formatAuthorHeading(const std::string& author, std::string& out) const;
+  static void formatSeriesHeading(const std::string& series, std::string& out);
   void drawPositionReadout() const;
   void drawHoldHelp() const;
   const char* headerTitle() const override;
@@ -171,6 +185,9 @@ class LibraryListActivity final : public UiTabListActivity {
   uint16_t groupCapacity = 0;
   uint16_t groupCount = 0;
   bool groupsCollapsed = false;
+  // Author and Series tabs: rows are names; openGroup's books show beneath it.
+  bool accordion = false;
+  int openGroup = -1;
   freeink::ui::ListNav expandedNav;
 
   // Visible-window row storage, reused across renders (buildRows). Bounded by
@@ -181,6 +198,8 @@ class LibraryListActivity final : public UiTabListActivity {
   std::vector<std::string> winTitles;
   std::vector<std::string> winAuthors;
   std::vector<std::string> winHeaders;
+  // Series tab only: each row's series name, compared row to row for headings.
+  std::vector<std::string> winSeries;
 
   // Pinned overlay state: per store entry its RecentAsc row (0xFFFF when the
   // book is not in the index), and the current-direction rows to skip, sorted

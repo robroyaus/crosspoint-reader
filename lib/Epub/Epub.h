@@ -62,6 +62,11 @@ class Epub {
   std::string& getBasePath() { return contentBasePath; }
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
   bool loadMetadata(std::string& title, std::string& author);
+  // Title, author and series for the Library index. Always reads the OPF
+  // metadata block (the book cache does not keep the series) and stops before
+  // the manifest, so nothing is built or cached.
+  bool loadLibraryMetadata(std::string& title, std::string& author, std::string& series,
+                           std::optional<float>& seriesIndex);
   bool loadSyncMetadata(SyncMetadata& metadata);
   bool clearCache() const;
   void setupCacheDir() const;
