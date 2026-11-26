@@ -184,6 +184,8 @@ class LibraryListActivity final : public UiTabListActivity {
   std::unique_ptr<uint16_t[]> groupStarts;
   uint16_t groupCapacity = 0;
   uint16_t groupCount = 0;
+  // Series tab: per group, 1 when every book in it shares one author.
+  std::unique_ptr<uint8_t[]> groupOneAuthor;
   bool groupsCollapsed = false;
   // Author and Series tabs: rows are names; openGroup's books show beneath it.
   bool accordion = false;

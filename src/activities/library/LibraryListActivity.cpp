@@ -90,8 +90,12 @@ const char* tabLabelFor(const int tab) {
 LibraryListActivity::LibraryListActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
     : UiTabListActivity("Library", renderer, mappedInput, true) {
   // Four short tab labels: a full-slot pill would stretch across a quarter of
-  // the screen, so cap it at the label plus padding (slots stay put).
-  tabPillMaxPad = 16;
+  // the screen, so cap it at the label plus padding (slots stay put). With
+  // four slots on a narrow panel, body-size labels and 16px of padding cut
+  // "Recent" and "Author" short, so the labels use the small text and a
+  // tighter pad.
+  tabPillMaxPad = 6;
+  tabCompactText = true;
 }
 
 void LibraryListActivity::onEnter() {
@@ -660,7 +664,15 @@ bool LibraryListActivity::buildGroupStarts() {
     }
     groupStarts = std::move(starts);
     groupCapacity = static_cast<uint16_t>(count);
+    groupOneAuthor.reset();
   }
+  // Series tab only: one byte per group saying whether every book in it has
+  // the same author. Fallible; without it the row shows the count alone.
+  const bool trackAuthors = isSeriesSort(sortOrder);
+  if (trackAuthors && !groupOneAuthor) groupOneAuthor = makeUniqueNoThrow<uint8_t[]>(groupCapacity);
+  std::string groupAuthor;
+  std::string bookTitle;
+  std::string bookAuthor;
 
   groupCount = 0;
   uint32_t previousInitial = 0;
@@ -683,6 +695,15 @@ bool LibraryListActivity::buildGroupStarts() {
       rowSeriesFor(entry, author, number, numbered);
       startsGroup = startsGroup || author != previousAuthor;
       previousAuthor = author;
+      if (groupOneAuthor) {
+        rowTextFor(entry, bookTitle, bookAuthor);
+        if (startsGroup) {
+          groupAuthor = bookAuthor;
+          groupOneAuthor[groupCount] = 1;
+        } else if (bookAuthor != groupAuthor) {
+          groupOneAuthor[groupCount - 1] = 0;
+        }
+      }
     } else {
       const uint32_t initial = titleInitialFor(entry);
       startsGroup = startsGroup || initial != previousInitial;
@@ -1021,7 +1042,19 @@ void LibraryListActivity::buildRows(UiScreen& screen) {
         char countText[32];
         snprintf(countText, sizeof(countText),
                  books == 1 ? tr(STR_LIBRARY_GROUP_ONE_BOOK) : tr(STR_LIBRARY_GROUP_BOOKS), books);
+        // On the Series tab the count is followed by who wrote the series:
+        // "12 books - C. S. Forester", or "Various authors" when it is shared.
+        std::string seriesBy;
+        if (seriesGrouped && groupOneAuthor) {
+          if (groupOneAuthor[header]) {
+            std::string firstTitle;
+            rowTextFor(first, firstTitle, seriesBy);
+          } else {
+            seriesBy = tr(STR_LIBRARY_VARIOUS_AUTHORS);
+          }
+        }
         author = countText;
+        if (!seriesBy.empty()) author += " - " + seriesBy;
         item.subtitle = author.c_str();
       } else {
         // A book inside the open name, in series order on the Series tab.

@@ -124,7 +124,7 @@ void UiTabListActivity::buildTabBar(UiScreen& screen) {
   // label-width shrink.
   const bool tabsFocused = ringPos() == 0;
   if (metrics.tabPillFullSlot) {
-    tabProps.text = screen.theme().bodyText;
+    tabProps.text = tabCompactText ? screen.theme().smallText : screen.theme().bodyText;
     tabProps.tabInset = fui::Insets{4, 4, 7, 4};
     tabProps.contentInset = fui::Insets{2, 0, 2, 0};
   } else {

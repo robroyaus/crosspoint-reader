@@ -75,6 +75,11 @@ class UiTabListActivity : public UiListActivity {
   // with more tabs (Settings) keep the default of 0 (fill the slot).
   int16_t tabPillMaxPad = 0;
 
+  // Use the theme's small text for tab labels even where the theme would use
+  // body-size labels (full-slot pills). For screens with enough tabs that
+  // body-size labels no longer fit their slots.
+  bool tabCompactText = false;
+
  private:
   static void tabActionTrampoline(const freeink::ui::ActionEvent& event, void* user);
 };
